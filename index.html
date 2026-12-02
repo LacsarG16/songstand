@@ -93,11 +93,25 @@
   }
   .card h3{margin:0 0 4px;font-size:18px;font-weight:700;line-height:1.25;}
   .card p{margin:0;color:var(--ink-dim);font-size:13px;}
-  .card .del{
-    position:absolute;top:12px;right:12px;color:var(--ink-dim);
-    background:none;border:none;font-size:16px;cursor:pointer;padding:4px;
+  .card h3{padding-right:30px;}
+  .card .menu-btn{
+    position:absolute;top:8px;right:8px;width:40px;height:40px;border-radius:10px;
+    background:none;border:none;color:var(--ink-dim);font-size:22px;line-height:1;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
   }
-  .card .del:active{color:var(--danger);}
+  .card .menu-btn:active{background:var(--bg-raised);color:var(--ink);}
+  .cardmenu{
+    position:fixed;z-index:500;min-width:180px;display:none;
+    background:var(--bg-raised);border:1px solid var(--line);border-radius:12px;padding:6px;
+    box-shadow:0 10px 30px rgba(0,0,0,0.55);
+  }
+  .cardmenu button{
+    display:flex;gap:10px;align-items:center;width:100%;background:none;border:none;color:var(--ink);
+    font-size:15px;padding:13px 14px;border-radius:8px;cursor:pointer;text-align:left;
+  }
+  .cardmenu button:active{background:var(--bg-card);}
+  .cardmenu button.danger{color:var(--danger);}
+  .cardmenu hr{border:none;border-top:1px solid var(--line);margin:4px 0;}
 
   .empty{
     display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -309,7 +323,7 @@
   <div class="view" id="view-add">
     <div class="topbar">
       <button class="btn btn-ghost" onclick="goToLibrary()">← Back</button>
-      <h1 style="font-size:16px;margin:0;">New song</h1>
+      <h1 id="addTitle" style="font-size:16px;margin:0;">New song</h1>
       <div style="width:90px;"></div>
     </div>
     <div class="form-wrap">
@@ -343,7 +357,7 @@
 
       <div class="form-actions">
         <button class="btn btn-ghost" onclick="goToLibrary()">Cancel</button>
-        <button class="btn btn-amber" onclick="saveSong()">Save song</button>
+        <button class="btn btn-amber" id="saveBtn" onclick="saveSong()">Save song</button>
       </div>
     </div>
   </div>
@@ -387,6 +401,7 @@
 
 </div>
 
+<div class="cardmenu" id="cardMenu"></div>
 <audio id="player"></audio>
 
 <script>
@@ -440,6 +455,7 @@ function dbGetAll(){
 /* ---------------- App state ---------------- */
 let songs = [];
 let pendingAudioBlob = null;
+let editingId = null;   // id of the song being edited, or null when adding a new one
 let currentSong = null;
 let currentObjectUrl = null;
 let fontSize = 30;
@@ -636,16 +652,71 @@ function goToLibrary(){
   showView('view-library');
   renderLibrary();
 }
+function setFormMode(editing){
+  document.getElementById('addTitle').textContent = editing ? 'Edit song' : 'New song';
+  document.getElementById('saveBtn').textContent = editing ? 'Save changes' : 'Save song';
+}
 function goToAdd(){
+  editingId = null;
+  setFormMode(false);
   document.getElementById('titleInput').value='';
   document.getElementById('artistInput').value='';
   document.getElementById('lyricsInput').value='';
+  document.getElementById('audioInput').value='';
   document.getElementById('filedropLabel').textContent = 'Tap to choose an audio file (MP3, WAV, M4A)';
   document.getElementById('filedrop').classList.remove('has-file');
   pendingAudioBlob = null;
   clearPendingLyricsFile();
   showView('view-add');
 }
+function goToEdit(id){
+  const s = songs.find(x => x.id === id);
+  if(!s) return;
+  editingId = id;
+  setFormMode(true);
+  document.getElementById('titleInput').value = s.title || '';
+  document.getElementById('artistInput').value = s.artist || '';
+  document.getElementById('lyricsInput').value = s.lyrics || '';
+  document.getElementById('audioInput').value = '';
+  pendingAudioBlob = null;
+  document.getElementById('filedropLabel').textContent =
+    '🎵 ' + (s.audioName ? s.audioName : 'Current backing track') + ' — tap to replace';
+  document.getElementById('filedrop').classList.add('has-file');
+  clearPendingLyricsFile();
+  if(s.lyricsFile){
+    showPendingLyricsFile(s.lyricsFile, s.lyricsKind || 'pdf', !!(s.lyrics || '').trim(), s.lyricsMode === 'doc');
+  }
+  showView('view-add');
+}
+
+/* ---------------- Song card menu (Edit / Delete) ---------------- */
+let menuSongId = null;
+function openCardMenu(ev, id){
+  ev.stopPropagation();
+  const menu = document.getElementById('cardMenu');
+  if(menu.style.display === 'block' && menuSongId === id){ closeCardMenu(); return; }
+  menuSongId = id;
+  menu.innerHTML =
+    '<button onclick="menuEdit()">✎&nbsp; Edit song</button><hr>' +
+    '<button class="danger" onclick="menuDelete()">🗑&nbsp; Delete…</button>';
+  menu.style.display = 'block';
+  const r = ev.currentTarget.getBoundingClientRect();
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  const left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
+  let top = r.bottom + 6;
+  if(top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+}
+function closeCardMenu(){
+  const menu = document.getElementById('cardMenu');
+  if(menu) menu.style.display = 'none';
+  menuSongId = null;
+}
+function menuEdit(){ const id = menuSongId; closeCardMenu(); goToEdit(id); }
+function menuDelete(){ const id = menuSongId; closeCardMenu(); removeSong(id); }
+document.addEventListener('click', e => { if(!e.target.closest('#cardMenu')) closeCardMenu(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape') closeCardMenu(); });
 
 /* ---------------- Library rendering ---------------- */
 function renderLibrary(){
@@ -666,7 +737,7 @@ function renderLibrary(){
 
   grid.innerHTML = filtered.map(s => `
     <div class="card" onclick="openSong('${s.id}')">
-      <button class="del" onclick="event.stopPropagation(); removeSong('${s.id}')" title="Delete">✕</button>
+      <button class="menu-btn" onclick="openCardMenu(event, '${s.id}')" title="Edit or delete" aria-label="Song options">⋯</button>
       <div class="num">${s.lyricsMode === 'doc' ? 'Document lyrics' : (s.artist ? 'Track' : 'Song')}</div>
       <h3>${escapeHtml(s.title)}</h3>
       <p>${escapeHtml(s.artist || 'Unknown artist')}</p>
@@ -698,18 +769,24 @@ async function saveSong(){
     alert('Give the song a title first.');
     return;
   }
-  if(!pendingAudioBlob){
+  const existing = editingId ? songs.find(s => s.id === editingId) : null;
+  if(!pendingAudioBlob && !existing){
     alert('Choose a backing track audio file.');
     return;
   }
 
-  const song = {
-    id: 'song_' + Date.now(),
+  // Editing keeps the song's id, date and (unless replaced) its audio file
+  const song = Object.assign({}, existing || {}, {
+    id: existing ? existing.id : 'song_' + Date.now(),
     title, artist, lyrics,
-    audioBlob: pendingAudioBlob,
-    audioType: pendingAudioBlob.type,
-    dateAdded: Date.now()
-  };
+    audioBlob: pendingAudioBlob || existing.audioBlob,
+    audioType: pendingAudioBlob ? pendingAudioBlob.type : existing.audioType,
+    audioName: pendingAudioBlob ? pendingAudioBlob.name : ((existing && existing.audioName) || ''),
+    dateAdded: existing ? existing.dateAdded : Date.now()
+  });
+  delete song.lyricsFile;
+  delete song.lyricsKind;
+  song.lyricsMode = 'text';
 
   if(pendingLyricsFile){
     const asDoc = document.getElementById('lyricsAsDoc').checked || !lyrics.trim();
@@ -718,13 +795,22 @@ async function saveSong(){
     song.lyricsMode = asDoc ? 'doc' : 'text';
   }
 
-  await dbAdd(song);
-  songs.push(song);
+  try{
+    await dbAdd(song);   // put() replaces the old record when editing
+  }catch(e){
+    console.warn('Save failed', e);
+    alert('Could not save this song. The device storage may be full.');
+    return;
+  }
+  if(existing) songs = songs.map(s => s.id === song.id ? song : s);
+  else songs.push(song);
+  editingId = null;
   goToLibrary();
 }
 
 async function removeSong(id){
-  if(!confirm('Delete this song? This can\'t be undone.')) return;
+  const s = songs.find(x => x.id === id);
+  if(!confirm(`Delete "${s ? s.title : 'this song'}"? This can't be undone.`)) return;
   await dbDelete(id);
   songs = songs.filter(s=>s.id!==id);
   renderLibrary();
@@ -1176,16 +1262,16 @@ function clearPendingLyricsFile(){
   if(st) st.style.display = 'none';
 }
 
-function showPendingLyricsFile(file, kind, hasText){
+function showPendingLyricsFile(file, kind, hasText, asDoc){
   pendingLyricsFile = file;
   pendingLyricsKind = kind;
   document.getElementById('lyricsFileStatus').style.display = 'block';
-  document.getElementById('lyricsFileName').textContent = '📄 ' + file.name;
+  document.getElementById('lyricsFileName').textContent = '📄 ' + (file.name || 'Lyrics document');
   const cb = document.getElementById('lyricsAsDoc');
-  cb.checked = !hasText;
+  cb.checked = (asDoc === undefined) ? !hasText : !!asDoc;
   cb.disabled = !hasText;
   document.getElementById('lyricsFileNote').textContent = hasText
-    ? 'The text was filled in above. Tick the box to show the original document on stage instead.'
+    ? 'Tick the box to show the original document on stage instead of the text below.'
     : 'No readable text in this file, so it will be shown on stage as the original document.';
 }
 
@@ -1210,7 +1296,12 @@ async function onLyricsFile(file){
     return;
   }
   const box = document.getElementById('lyricsInput');
-  box.value = box.value.trim() ? box.value.replace(/\s+$/,'') + '\n\n' + text : text;
+  if(box.value.trim()){
+    const replace = confirm('Replace the lyrics already in the box with the text from this file?\n\nOK = replace   Cancel = add to the end');
+    box.value = replace ? text : box.value.replace(/\s+$/,'') + '\n\n' + text;
+  } else {
+    box.value = text;
+  }
   if(kind === 'pdf' || kind === 'docx') showPendingLyricsFile(file, kind, true);
 }
 
@@ -1417,6 +1508,7 @@ async function runBulkImport(){
         lyricsMode: item.lyricsFile ? item.lyricsMode : 'text',
         audioBlob: item.audioFile,
         audioType: item.audioFile.type || 'audio/mpeg',
+        audioName: item.audioFile.name,
         dateAdded: Date.now()
       };
       await dbAdd(song);

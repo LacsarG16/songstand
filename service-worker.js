@@ -1,4 +1,4 @@
-const CACHE_NAME = 'songstand-v6';
+const CACHE_NAME = 'songstand-v7';
 const ASSETS = [
   './',
   './index.html',

@@ -50,6 +50,12 @@ backing tracks (MP3, WAV, M4A, AAC, OGG, FLAC) and lyrics files
 - Old Word `.doc` files aren't supported. Save as `.docx` or PDF first.
 - The **Add song** screen also has an **Import from file** button for a single lyrics file.
 
+## Editing and deleting songs
+
+Each song card has a **⋯** button. Tap it for **Edit song** or **Delete**.
+Edit opens the same form as Add song, filled in: change the title, artist, backing track
+(tap the track box to replace it), lyrics text, or the attached lyrics document, then **Save changes**.
+
 ## Document viewer (stage)
 
 When a song's lyrics are a document, the stage shows the original pages instead of the text view:
